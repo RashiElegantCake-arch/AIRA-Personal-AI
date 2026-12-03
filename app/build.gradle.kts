@@ -50,9 +50,15 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // Uses AI Studio's debug.keystore when present, and falls back to Android's default
+      // debug signing when debug.keystore is absent (e.g. GitHub Actions / local checkouts).
+      val aiStudioDebugKeystore = file("${rootDir}/debug.keystore")
+      signingConfig =
+        if (aiStudioDebugKeystore.exists()) {
+          signingConfigs.getByName("debugConfig")
+        } else {
+          signingConfigs.getByName("debug")
+        }
     }
   }
   compileOptions {
