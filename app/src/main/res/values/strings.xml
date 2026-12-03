@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">AIRA</string>
+    <string name="aira_subtitle">Your Personal AI Companion</string>
+    <string name="status_online_placeholder">Online • Placeholder AI</string>
+    <string name="status_offline_auto">Offline Mode • No Internet</string>
+    <string name="status_offline_manual">Offline Mode • Local Only</string>
+    <string name="voice_permission_rationale">Microphone access lets AIRA listen to your voice in Sinhala or English.</string>
+    <string name="firebase_ai_notice">Live Gemini responses require Firebase AI Logic or your secure backend proxy.</string>
+</resources>

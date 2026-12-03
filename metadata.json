@@ -1,0 +1,6 @@
+{
+  "name": "AIRA",
+  "description": "AIRA – Your Personal AI Companion with Sinhala and English conversations, voice mode, offline Room database, notes, reminders, and memories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
