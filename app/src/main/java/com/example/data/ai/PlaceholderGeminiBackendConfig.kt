@@ -1,13 +1,15 @@
 package com.example.data.ai
 
+import com.example.domain.model.UserProfile
+
 /**
- * Placeholder backend configuration for future Gemini API integration.
+ * Backend configuration for AIRA's Cloudflare Workers AI proxy.
  * Never store API keys or secrets in client source files or APK assets.
  */
 data class PlaceholderGeminiBackendConfig(
-    val endpointUrl: String = "https://placeholder.aira.local/v1/gemini-proxy",
-    val targetModelId: String = "gemini-3.8-flash",
-    val timeoutMillis: Long = 30_000L,
+    val endpointUrl: String = UserProfile.DEFAULT_CLOUDFLARE_BACKEND_URL,
+    val targetModelId: String = "Cloudflare Worker AI",
+    val timeoutMillis: Long = 35_000L,
     val supportsSinhalaAndEnglish: Boolean = true,
     val usesFirebaseAiLogic: Boolean = false
 )

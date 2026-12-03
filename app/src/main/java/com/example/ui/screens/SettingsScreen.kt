@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.AppLanguage
+import com.example.domain.model.UserProfile
 import com.example.ui.AiraMainUiState
 import com.example.ui.components.ConnectionStatusBadge
 import com.example.ui.components.LanguageSelectorPill
@@ -411,7 +412,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // Online AI Placeholder Backend Configuration
+                // Cloudflare AI Backend Configuration
                 item {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
@@ -432,32 +433,48 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Online AI Backend (Placeholder)",
+                                    text = "Cloudflare AI Backend",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = AiraSoftPink
                                 )
                             }
                             Text(
-                                text = "Target model: ${uiState.backendConfig.targetModelId} • Live Gemini cloud responses require Firebase AI Logic or your secure server-side proxy. No API keys are stored in the APK.",
+                                text = "Connected via HTTP POST ({\"message\" -> \"reply\"}) with Sinhala & English UTF-8 support. No API keys are stored inside the APK.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AiraTextSecondary
                             )
                             OutlinedTextField(
                                 value = endpointDraft,
                                 onValueChange = { endpointDraft = it },
-                                label = { Text("Future Proxy Endpoint URL") },
+                                label = { Text("Cloudflare Worker URL") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_backend_url_input")
                             )
-                            Button(
-                                onClick = { onSetBackendEndpoint(endpointDraft) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = AiraDeepPurple,
-                                    contentColor = AiraTextPrimary
-                                ),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Text("Save Placeholder Config")
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { onSetBackendEndpoint(endpointDraft) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = AiraDeepPurple,
+                                        contentColor = AiraTextPrimary
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.testTag("settings_save_backend_button")
+                                ) {
+                                    Text("Save URL")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        endpointDraft = UserProfile.DEFAULT_CLOUDFLARE_BACKEND_URL
+                                        onSetBackendEndpoint(UserProfile.DEFAULT_CLOUDFLARE_BACKEND_URL)
+                                    },
+                                    border = BorderStroke(1.dp, AiraBorder),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.testTag("settings_reset_backend_button")
+                                ) {
+                                    Text("Reset Default", color = AiraTextSecondary)
+                                }
                             }
                         }
                     }

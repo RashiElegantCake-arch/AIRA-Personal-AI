@@ -40,7 +40,8 @@ class UserPreferencesRepository(private val context: Context) {
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             reminderNotificationsEnabled = prefs[Keys.REMINDER_NOTIFICATIONS] ?: false,
             backendEndpoint = prefs[Keys.BACKEND_ENDPOINT]
-                ?: "https://placeholder.aira.local/v1/gemini-proxy"
+                ?.takeIf { it.isNotBlank() && !it.contains("placeholder.aira.local") }
+                ?: UserProfile.DEFAULT_CLOUDFLARE_BACKEND_URL
         )
     }
 
@@ -92,7 +93,7 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setBackendEndpoint(endpoint: String) {
         context.airaDataStore.edit { prefs ->
             prefs[Keys.BACKEND_ENDPOINT] = endpoint.trim().ifEmpty {
-                "https://placeholder.aira.local/v1/gemini-proxy"
+                UserProfile.DEFAULT_CLOUDFLARE_BACKEND_URL
             }
         }
     }

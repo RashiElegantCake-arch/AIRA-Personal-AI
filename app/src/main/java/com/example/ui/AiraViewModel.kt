@@ -3,9 +3,10 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ai.CloudflareOnlineAiService
 import com.example.data.ai.OfflineAiAssistant
 import com.example.data.ai.PlaceholderGeminiBackendConfig
-import com.example.data.ai.PlaceholderOnlineAiService
+import com.example.data.ai.SinhalaLanguageDetector
 import com.example.data.local.AiraDatabase
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.local.entity.ChatMessageEntity
@@ -21,10 +22,10 @@ import com.example.domain.model.UserProfile
 import com.example.voice.SpeechInputManager
 import com.example.voice.SpeechInputState
 import com.example.voice.TextToSpeechManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -41,6 +42,8 @@ data class AiraMainUiState(
     val reminders: List<ReminderEntity> = emptyList(),
     val isGeneratingReply: Boolean = false,
     val lastAiNotice: String? = null,
+    val aiErrorMessage: String? = null,
+    val lastFailedPrompt: String? = null,
     val speechState: SpeechInputState = SpeechInputState.Idle,
     val isTtsSpeaking: Boolean = false,
     val isSinhalaTtsSupported: Boolean = false,
@@ -56,9 +59,8 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
     private val offlineAssistant = OfflineAiAssistant(repository)
 
     private val _backendConfig = MutableStateFlow(PlaceholderGeminiBackendConfig())
-    private val onlineService = PlaceholderOnlineAiService(
-        configProvider = { _backendConfig.value },
-        offlineAssistant = offlineAssistant
+    private val onlineService = CloudflareOnlineAiService(
+        endpointProvider = { _backendConfig.value.endpointUrl }
     )
     private val aiRouter = AiCompanionRouter(
         repository = repository,
@@ -72,6 +74,8 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isGeneratingReply = MutableStateFlow(false)
     private val _lastAiNotice = MutableStateFlow<String?>(null)
+    private val _aiErrorMessage = MutableStateFlow<String?>(null)
+    private val _lastFailedPrompt = MutableStateFlow<String?>(null)
     private val _isPrefsLoaded = MutableStateFlow(false)
 
     init {
@@ -102,17 +106,25 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
         VoiceStatusTuple(speech, speaking, sinhalaTts, generating, notice)
     }
 
+    private val errorStatusFlow = combine(
+        _aiErrorMessage,
+        _lastFailedPrompt,
+        _isPrefsLoaded,
+        _backendConfig
+    ) { errorMsg, failedPrompt, loaded, config ->
+        ErrorAndConfigTuple(errorMsg, failedPrompt, loaded, config)
+    }
+
     val uiState: StateFlow<AiraMainUiState> = combine(
         baseDataFlow,
         repository.reminders,
         voiceStatusFlow,
-        _isPrefsLoaded,
-        _backendConfig
-    ) { base, rems, voice, loaded, config ->
+        errorStatusFlow
+    ) { base, rems, voice, errConfig ->
         val mode = aiRouter.resolveConnectionMode(base.profile, base.networkOnline)
         AiraMainUiState(
             userProfile = base.profile,
-            isPreferencesLoaded = loaded,
+            isPreferencesLoaded = errConfig.loaded,
             isNetworkConnected = base.networkOnline,
             connectionMode = mode,
             messages = base.messages,
@@ -121,10 +133,12 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
             reminders = rems,
             isGeneratingReply = voice.generating,
             lastAiNotice = voice.notice,
+            aiErrorMessage = errConfig.errorMessage,
+            lastFailedPrompt = errConfig.lastFailedPrompt,
             speechState = voice.speech,
             isTtsSpeaking = voice.speaking,
             isSinhalaTtsSupported = voice.sinhalaTts,
-            backendConfig = config
+            backendConfig = errConfig.config
         )
     }.stateIn(
         scope = viewModelScope,
@@ -160,7 +174,7 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
         if (prompt.isEmpty() || _isGeneratingReply.value) return
 
         val profile = uiState.value.userProfile
-        val inputLang = if (com.example.data.ai.SinhalaLanguageDetector.containsSinhala(prompt)) {
+        val inputLang = if (SinhalaLanguageDetector.containsSinhala(prompt)) {
             "si"
         } else {
             profile.preferredLanguage.code
@@ -168,6 +182,8 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _isGeneratingReply.value = true
+            _aiErrorMessage.value = null
+            _lastFailedPrompt.value = null
             try {
                 repository.addMessage(
                     ChatMessageEntity(
@@ -194,10 +210,92 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
                 if (shouldSpeak) {
                     ttsManager.speak(result.replyText, result.languageCode, profile.speechRate)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _aiErrorMessage.value = e.localizedMessage
+                    ?: "Could not reach AIRA Cloudflare AI backend. Please try again."
+                _lastFailedPrompt.value = prompt
             } finally {
                 _isGeneratingReply.value = false
             }
         }
+    }
+
+    fun retryLastMessage(speakReplyOverride: Boolean? = null) {
+        val prompt = _lastFailedPrompt.value ?: return
+        if (_isGeneratingReply.value) return
+        val profile = uiState.value.userProfile
+
+        viewModelScope.launch {
+            _isGeneratingReply.value = true
+            _aiErrorMessage.value = null
+            try {
+                val result = aiRouter.askAira(prompt, profile)
+                _lastAiNotice.value = result.noticeBanner
+                _lastFailedPrompt.value = null
+
+                repository.addMessage(
+                    ChatMessageEntity(
+                        isFromUser = false,
+                        content = result.replyText,
+                        languageCode = result.languageCode,
+                        isOfflineGenerated = result.isOffline,
+                        statusNote = result.noticeBanner
+                    )
+                )
+
+                val shouldSpeak = speakReplyOverride ?: profile.autoSpeakReplies
+                if (shouldSpeak) {
+                    ttsManager.speak(result.replyText, result.languageCode, profile.speechRate)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _aiErrorMessage.value = e.localizedMessage
+                    ?: "Retry failed. Please check your connection or use Offline Mode."
+            } finally {
+                _isGeneratingReply.value = false
+            }
+        }
+    }
+
+    fun useOfflineReplyForLastFailedPrompt(speakReplyOverride: Boolean? = null) {
+        val prompt = _lastFailedPrompt.value ?: return
+        if (_isGeneratingReply.value) return
+        val profile = uiState.value.userProfile
+
+        viewModelScope.launch {
+            _isGeneratingReply.value = true
+            _aiErrorMessage.value = null
+            _lastFailedPrompt.value = null
+            try {
+                val result = aiRouter.askOfflineFallback(prompt, profile)
+                _lastAiNotice.value = result.noticeBanner
+
+                repository.addMessage(
+                    ChatMessageEntity(
+                        isFromUser = false,
+                        content = result.replyText,
+                        languageCode = result.languageCode,
+                        isOfflineGenerated = true,
+                        statusNote = result.noticeBanner
+                    )
+                )
+
+                val shouldSpeak = speakReplyOverride ?: profile.autoSpeakReplies
+                if (shouldSpeak) {
+                    ttsManager.speak(result.replyText, result.languageCode, profile.speechRate)
+                }
+            } finally {
+                _isGeneratingReply.value = false
+            }
+        }
+    }
+
+    fun dismissAiError() {
+        _aiErrorMessage.value = null
+        _lastFailedPrompt.value = null
     }
 
     fun speakMessage(text: String, languageCode: String) {
@@ -316,7 +414,7 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefsRepository.setBackendEndpoint(endpoint)
             _backendConfig.value = _backendConfig.value.copy(
-                endpointUrl = endpoint.trim().ifEmpty { "https://placeholder.aira.local/v1/gemini-proxy" }
+                endpointUrl = endpoint.trim().ifEmpty { UserProfile.DEFAULT_CLOUDFLARE_BACKEND_URL }
             )
         }
     }
@@ -346,5 +444,12 @@ class AiraViewModel(application: Application) : AndroidViewModel(application) {
         val sinhalaTts: Boolean,
         val generating: Boolean,
         val notice: String?
+    )
+
+    private data class ErrorAndConfigTuple(
+        val errorMessage: String?,
+        val lastFailedPrompt: String?,
+        val loaded: Boolean,
+        val config: PlaceholderGeminiBackendConfig
     )
 }

@@ -23,15 +23,7 @@ class AiCompanionRouter(
     suspend fun askAira(prompt: String, profile: UserProfile): AiResult {
         val isOnline = connectivityObserver.checkCurrentConnectivity()
         val mode = resolveConnectionMode(profile, isOnline)
-        val request = AiRequest(
-            prompt = prompt,
-            preferredLanguage = profile.preferredLanguage,
-            userName = profile.name,
-            memories = repository.getAllMemories(),
-            notes = repository.getAllNotes(),
-            reminders = repository.getPendingReminders(),
-            recentHistory = repository.getRecentMessages(10)
-        )
+        val request = buildRequest(prompt, profile)
 
         return when (mode) {
             ConnectionMode.OFFLINE_MANUAL -> {
@@ -47,14 +39,29 @@ class AiCompanionRouter(
                 )
             }
             ConnectionMode.ONLINE_READY -> {
-                runCatching { onlineAiService.generateReply(request) }
-                    .getOrElse {
-                        offlineAiAssistant.respond(
-                            request = request,
-                            reasonNotice = "Online service unreachable • Switched to Offline Mode"
-                        )
-                    }
+                // Propagate online backend errors clearly so UI can display loading/retry/error states
+                onlineAiService.generateReply(request)
             }
         }
+    }
+
+    suspend fun askOfflineFallback(prompt: String, profile: UserProfile): AiResult {
+        val request = buildRequest(prompt, profile)
+        return offlineAiAssistant.respond(
+            request = request,
+            reasonNotice = "Offline Fallback • Saved locally in Room"
+        )
+    }
+
+    private suspend fun buildRequest(prompt: String, profile: UserProfile): AiRequest {
+        return AiRequest(
+            prompt = prompt,
+            preferredLanguage = profile.preferredLanguage,
+            userName = profile.name,
+            memories = repository.getAllMemories(),
+            notes = repository.getAllNotes(),
+            reminders = repository.getPendingReminders(),
+            recentHistory = repository.getRecentMessages(10)
+        )
     }
 }

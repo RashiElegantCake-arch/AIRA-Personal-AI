@@ -29,19 +29,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +98,9 @@ fun ChatScreen(
     initialDraftPrompt: String?,
     onConsumeDraftPrompt: () -> Unit,
     onSendMessage: (String) -> Unit,
+    onRetryLastMessage: () -> Unit,
+    onUseOfflineFallback: () -> Unit,
+    onDismissAiError: () -> Unit,
     onSpeakMessage: (String, String) -> Unit,
     onStopSpeaking: () -> Unit,
     onStartListening: () -> Unit,
@@ -133,7 +143,7 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(uiState.messages.size) {
+    LaunchedEffect(uiState.messages.size, uiState.isGeneratingReply) {
         if (uiState.messages.isNotEmpty()) {
             listState.animateScrollToItem(uiState.messages.lastIndex)
         }
@@ -238,10 +248,10 @@ fun ChatScreen(
                 }
             }
 
-            // Connection / AI Placeholder Notice Banner
+            // Connection / AI Notice Banner
             val bannerText = when (uiState.connectionMode) {
                 ConnectionMode.ONLINE_READY ->
-                    "Online Placeholder Mode: Live Gemini AI features require Firebase AI Logic."
+                    "Connected to AIRA Cloudflare AI • Supports සිංහල & English"
                 ConnectionMode.OFFLINE_NO_NETWORK ->
                     "No internet detected — switched automatically to Offline Mode (Room)."
                 ConnectionMode.OFFLINE_MANUAL ->
@@ -313,21 +323,127 @@ fun ChatScreen(
 
                     if (uiState.isGeneratingReply) {
                         item {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(start = 8.dp, top = 4.dp)
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = AiraCard,
+                                border = BorderStroke(1.dp, AiraDeepPurple.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .testTag("chat_loading_indicator")
                             ) {
-                                CircularProgressIndicator(
-                                    color = AiraSoftPink,
-                                    strokeWidth = 2.dp,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = AiraSoftPink,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = if (uiState.connectionMode == ConnectionMode.ONLINE_READY) {
+                                            "AIRA is replying via Cloudflare AI..."
+                                        } else {
+                                            "AIRA is thinking..."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = AiraLavender
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // AI Backend Error Banner
+            AnimatedVisibility(visible = !uiState.aiErrorMessage.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = AiraErrorRose.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, AiraErrorRose.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag("chat_error_banner")
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = "AI request error",
+                                tint = AiraErrorRose,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = uiState.aiErrorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AiraTextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = onDismissAiError,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("chat_dismiss_error_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss error",
+                                    tint = AiraTextSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "AIRA is thinking...",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AiraTextSecondary
-                                )
+                            }
+                        }
+                        if (!uiState.lastFailedPrompt.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Button(
+                                    onClick = onRetryLastMessage,
+                                    enabled = !uiState.isGeneratingReply,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = AiraSoftPink,
+                                        contentColor = AiraOnSoftPink
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("chat_retry_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Retry", style = MaterialTheme.typography.labelMedium)
+                                }
+                                OutlinedButton(
+                                    onClick = onUseOfflineFallback,
+                                    enabled = !uiState.isGeneratingReply,
+                                    border = BorderStroke(1.dp, AiraBorder),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("chat_offline_fallback_button")
+                                ) {
+                                    Text(
+                                        text = "Use Offline Reply",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = AiraLavender
+                                    )
+                                }
+                                Spacer(modifier = Modifier.weight(1f))
+                                TextButton(onClick = onDismissAiError) {
+                                    Text(
+                                        text = "Dismiss",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = AiraTextSecondary
+                                    )
+                                }
                             }
                         }
                     }
@@ -453,14 +569,15 @@ fun ChatScreen(
                             .testTag("chat_input")
                     )
 
+                    val canSend = inputText.isNotBlank() && !uiState.isGeneratingReply
                     Surface(
                         shape = CircleShape,
-                        color = if (inputText.isNotBlank()) AiraSoftPink else AiraCardHigh,
+                        color = if (canSend) AiraSoftPink else AiraCardHigh,
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("chat_send_button"),
                         onClick = {
-                            if (inputText.isNotBlank()) {
+                            if (canSend) {
                                 val text = inputText
                                 inputText = ""
                                 onSendMessage(text)
@@ -468,11 +585,19 @@ fun ChatScreen(
                         }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "Send message",
-                                tint = if (inputText.isNotBlank()) AiraOnSoftPink else AiraTextMuted
-                            )
+                            if (uiState.isGeneratingReply) {
+                                CircularProgressIndicator(
+                                    color = AiraSoftPink,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = "Send message",
+                                    tint = if (canSend) AiraOnSoftPink else AiraTextMuted
+                                )
+                            }
                         }
                     }
                 }
@@ -539,7 +664,7 @@ private fun ChatBubble(
                         text = buildString {
                             append(timeString)
                             if (!message.isFromUser) {
-                                append(if (message.isOfflineGenerated) " • Offline" else " • Placeholder")
+                                append(if (message.isOfflineGenerated) " • Offline" else " • Cloudflare AI")
                             }
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -551,7 +676,7 @@ private fun ChatBubble(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.VolumeUp,
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                                 contentDescription = "Read reply aloud",
                                 tint = AiraSoftPink,
                                 modifier = Modifier.size(16.dp)

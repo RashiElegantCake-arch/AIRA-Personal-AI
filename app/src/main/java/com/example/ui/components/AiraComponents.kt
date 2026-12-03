@@ -131,7 +131,7 @@ fun ConnectionStatusBadge(
 ) {
     val (label, dotColor, icon) = when (mode) {
         ConnectionMode.ONLINE_READY -> Triple(
-            "Online • Placeholder AI",
+            "Online • Cloudflare AI",
             AiraOnlineGreen,
             Icons.Rounded.CloudDone
         )

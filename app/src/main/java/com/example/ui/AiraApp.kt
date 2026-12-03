@@ -256,6 +256,9 @@ fun AiraApp(
                             initialDraftPrompt = draftChatPrompt,
                             onConsumeDraftPrompt = { draftChatPrompt = null },
                             onSendMessage = { viewModel.sendMessage(it) },
+                            onRetryLastMessage = { viewModel.retryLastMessage() },
+                            onUseOfflineFallback = { viewModel.useOfflineReplyForLastFailedPrompt() },
+                            onDismissAiError = { viewModel.dismissAiError() },
                             onSpeakMessage = { text, lang -> viewModel.speakMessage(text, lang) },
                             onStopSpeaking = { viewModel.stopSpeaking() },
                             onStartListening = { viewModel.startVoiceListening() },
@@ -307,6 +310,11 @@ fun AiraApp(
                             onStopListening = { viewModel.stopVoiceListening() },
                             onClearSpeechState = { viewModel.clearSpeechState() },
                             onSendVoicePrompt = { viewModel.sendMessage(it, speakReplyOverride = true) },
+                            onRetryLastMessage = { viewModel.retryLastMessage(speakReplyOverride = true) },
+                            onUseOfflineFallback = {
+                                viewModel.useOfflineReplyForLastFailedPrompt(speakReplyOverride = true)
+                            },
+                            onDismissAiError = { viewModel.dismissAiError() },
                             onSpeakReply = { text, lang -> viewModel.speakMessage(text, lang) },
                             onStopSpeaking = { viewModel.stopSpeaking() },
                             onSelectLanguage = { viewModel.setLanguage(it) }

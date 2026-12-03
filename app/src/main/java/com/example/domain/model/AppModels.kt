@@ -46,5 +46,9 @@ data class UserProfile(
     val speechRate: Float = 1.0f,
     val onboardingCompleted: Boolean = false,
     val reminderNotificationsEnabled: Boolean = false,
-    val backendEndpoint: String = "https://placeholder.aira.local/v1/gemini-proxy"
-)
+    val backendEndpoint: String = DEFAULT_CLOUDFLARE_BACKEND_URL
+) {
+    companion object {
+        const val DEFAULT_CLOUDFLARE_BACKEND_URL = "https://aira-ai-backend.virajchathuranga851.workers.dev"
+    }
+}

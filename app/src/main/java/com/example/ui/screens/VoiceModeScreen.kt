@@ -33,14 +33,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,6 +91,9 @@ fun VoiceModeScreen(
     onStopListening: () -> Unit,
     onClearSpeechState: () -> Unit,
     onSendVoicePrompt: (String) -> Unit,
+    onRetryLastMessage: () -> Unit,
+    onUseOfflineFallback: () -> Unit,
+    onDismissAiError: () -> Unit,
     onSpeakReply: (String, String) -> Unit,
     onStopSpeaking: () -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit
@@ -265,22 +274,81 @@ fun VoiceModeScreen(
                 }
 
                 val speechError = (uiState.speechState as? SpeechInputState.Error)?.message ?: permissionMessage
-                if (!speechError.isNullOrBlank()) {
+                val combinedError = speechError ?: uiState.aiErrorMessage
+                if (!combinedError.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = AiraErrorRose.copy(alpha = 0.15f),
                         border = BorderStroke(1.dp, AiraErrorRose.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("voice_error_banner")
                     ) {
-                        Text(
-                            text = speechError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AiraErrorRose,
-                            textAlign = TextAlign.Center,
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(12.dp)
-                        )
+                        ) {
+                            Text(
+                                text = combinedError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AiraErrorRose,
+                                textAlign = TextAlign.Center
+                            )
+                            if (speechError == null && !uiState.lastFailedPrompt.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = onRetryLastMessage,
+                                        enabled = !uiState.isGeneratingReply,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = AiraSoftPink,
+                                            contentColor = AiraOnSoftPink
+                                        ),
+                                        modifier = Modifier.testTag("voice_retry_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Retry")
+                                    }
+                                    OutlinedButton(
+                                        onClick = onUseOfflineFallback,
+                                        enabled = !uiState.isGeneratingReply,
+                                        border = BorderStroke(1.dp, AiraBorder),
+                                        modifier = Modifier.testTag("voice_offline_fallback_button")
+                                    ) {
+                                        Text("Offline Reply", color = AiraLavender)
+                                    }
+                                    TextButton(onClick = onDismissAiError) {
+                                        Text("Dismiss", color = AiraTextSecondary)
+                                    }
+                                }
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
+                }
+                if (uiState.isGeneratingReply) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = AiraSoftPink,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Contacting AIRA AI...",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AiraLavender
+                        )
+                    }
                 }
 
                 if (latestAiraReply != null) {
@@ -312,7 +380,7 @@ fun VoiceModeScreen(
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (uiState.isTtsSpeaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                        imageVector = if (uiState.isTtsSpeaking) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
                                         contentDescription = if (uiState.isTtsSpeaking) "Stop voice" else "Speak reply",
                                         tint = AiraSoftPink,
                                         modifier = Modifier.size(20.dp)

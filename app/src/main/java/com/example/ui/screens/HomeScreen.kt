@@ -82,7 +82,7 @@ fun HomeScreen(
         else -> "Hello, ${uiState.userProfile.name}"
     }
     val subGreeting = when (uiState.connectionMode) {
-        ConnectionMode.ONLINE_READY -> "Online AI Placeholder ready • Local vault active"
+        ConnectionMode.ONLINE_READY -> "Cloudflare AI ready • Local vault active"
         ConnectionMode.OFFLINE_NO_NETWORK -> "No internet • AIRA is running in Offline Mode"
         ConnectionMode.OFFLINE_MANUAL -> "Offline Mode enabled • Everything stays local"
     }
@@ -285,7 +285,7 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Online AI uses a placeholder interface. Live Gemini cloud responses require Firebase AI Logic.",
+                                text = "Connected to AIRA Cloudflare AI • Bilingual Sinhala & English replies with local Room vault.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AiraLavender
                             )
